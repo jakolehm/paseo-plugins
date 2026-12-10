@@ -1,4 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
 import type { PaseoApi } from "@getpaseo/client";
 import { execCommand } from "@getpaseo/plugin/server";
 import type { SandboxStatus } from "../shared/sandbox";
@@ -11,7 +13,7 @@ import { prKey, type PullRequest } from "./pull-request";
 import { parseOutcome, reviewOutcomeJsonSchema } from "./review-outcome";
 import { followUpPrompt, reviewPrompt, systemPrompt } from "./review-prompt";
 import { ACTIVE_STATUSES, type ReviewRecord, type ReviewStore } from "./review-store";
-import { sandboxOptions } from "./sandbox";
+import { SCRATCH_DIR, sandboxOptions } from "./sandbox";
 import { ZEROSUB_ACCOUNT_KEY } from "./zerosub";
 
 const WAIT_STEP_MS = 10 * 60_000;
@@ -145,6 +147,9 @@ export class ReviewRunner {
       try {
         const agent = paseo.agents.ref(agentId);
         const snapshot = await agent.refresh();
+        const cwd = snapshot?.agent.cwd;
+        // Paseo keeps a worktree with untracked files, so the scratch files must go first.
+        if (cwd) await rm(join(cwd, SCRATCH_DIR), { recursive: true, force: true });
         const workspaceId = snapshot?.agent.workspaceId;
         // A deleted agent has nothing left to archive.
         if (workspaceId) await paseo.workspaces.archive(workspaceId);

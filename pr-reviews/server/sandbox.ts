@@ -1,6 +1,8 @@
 import type { SandboxStatus } from "../shared/sandbox";
 import type { Reviewer } from "../shared/settings";
 
+export const SCRATCH_DIR = ".pr-review";
+
 // Shell commands get no network. gh posts the review, and codex needs its API and starts its own sandbox,
 // so both run outside the sandbox with the normal permission check. The web is read through WebFetch and WebSearch.
 const CLAUDE_SANDBOX = {
@@ -8,7 +10,7 @@ const CLAUDE_SANDBOX = {
   failIfUnavailable: true,
   autoAllowBashIfSandboxed: true,
   allowUnsandboxedCommands: false,
-  excludedCommands: ["gh *", "codex review *", "cat .pr-review/codex-prompt.md"],
+  excludedCommands: ["gh *", "codex review *", `cat ${SCRATCH_DIR}/codex-prompt.md`],
   network: { allowedDomains: [], strictAllowlist: true },
 };
 
