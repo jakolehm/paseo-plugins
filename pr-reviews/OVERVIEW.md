@@ -23,6 +23,10 @@ The status line shows the time to the next check, and a button checks GitHub now
 
 Click the details line of a row to read the full note. Dismiss a failed review to try it again on the same commit. Reviews that failed for the same reason show as one row, and **Retry all** starts them again. A finished review that needs nothing from you is archived after a delay. Open its row to restore the workspace.
 
+## PR assistant
+
+Ask an agent "what needs me now?" or "retry the failed reviews". Create a workspace, pin it, and select it as **PR assistant workspace** in **Settings → PR reviews**. New agents in that workspace can list your PRs, read the review results, and start or dismiss reviews.
+
 ## Limits
 
 All reviewers post with your `gh` login. The plugin runs only while this daemon runs. It uses the local `gh` and, for the second opinion, `codex`.

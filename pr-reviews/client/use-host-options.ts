@@ -21,6 +21,18 @@ export function useGitHubProjects(): GitHubProject[] | undefined {
   return data;
 }
 
+export function useWorkspaces(): Choice[] | undefined {
+  const paseo = usePaseo();
+  const { data } = useQuery({
+    queryKey: ["pr-reviews", "workspaces"],
+    queryFn: async () => {
+      const { entries } = await paseo.workspaces.list({ sort: [{ key: "name", direction: "asc" }], page: { limit: 200 } });
+      return entries.map(({ id, name, projectDisplayName }) => ({ id, label: projectDisplayName ? `${name} (${projectDisplayName})` : name }));
+    },
+  });
+  return data;
+}
+
 export function useAgentProviders(): AgentProviderOption[] | undefined {
   const paseo = usePaseo();
   const { data } = useQuery({

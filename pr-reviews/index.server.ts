@@ -2,6 +2,7 @@ import type { PluginServerContext, PluginSettingsState } from "@getpaseo/plugin/
 import { checkNowRpc, dashboardRpc, dismissRpc, restoreAgentRpc, reviewNowRpc } from "./shared/dashboard";
 import { sandboxStatusRpc } from "./shared/sandbox";
 import { reviewSettings, settingsBackupRpc } from "./shared/settings";
+import { ASSISTANT_INSTRUCTIONS, assistantTools, isAssistantSession } from "./server/assistant-tools";
 import { Attention } from "./server/attention";
 import { Daemon } from "./server/daemon";
 import { buildDashboard } from "./server/dashboard";
@@ -58,7 +59,29 @@ export default function contribute(server: PluginServerContext) {
   void settings.read().then(applySettings, () => undefined);
   const unsubscribe = settings.subscribe(applySettings);
 
+  const tools = assistantTools({
+    dashboard: () => buildDashboard(store, watcher, attention, history),
+    records: () => store.records(),
+    startReview: async (repo, number) => {
+      const reviewer = watcher.reviewerFor(repo);
+      if (!reviewer) throw new Error(`No reviewer covers ${repo}`);
+      await watcher.reviewNow(repo, number, reviewer.id);
+    },
+    dismiss: (key) => store.dismiss(key),
+  });
+  const removeAssistantHook = server.addHook("agent.open.before", async ({ request }) => {
+    if (!request.capabilities.tools) return;
+    const state = await settings.read().catch(() => null);
+    if (state?.status !== "ready" || !isAssistantSession(request, state.values.assistantWorkspaceId)) return;
+    return {
+      ...request,
+      tools: [...request.tools, ...tools],
+      appendSystemPrompt: [...(request.appendSystemPrompt ?? []), ASSISTANT_INSTRUCTIONS],
+    };
+  });
+
   return () => {
+    removeAssistantHook();
     unsubscribe();
     watcher.dispose();
     runner.dispose();

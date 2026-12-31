@@ -44,6 +44,7 @@ export const reviewSettings = defineSettings({
       usagePacing: z.boolean().default(true),
       hideAgents: z.boolean().default(true),
       archiveAfterMinutes: z.number().int().min(0).max(1440).default(60),
+      assistantWorkspaceId: z.string().default(""),
       reviewers: z.array(reviewerSchema).default([]),
     })
     .refine(hasUniqueRepos, { message: "A repo can belong to one reviewer only" }),

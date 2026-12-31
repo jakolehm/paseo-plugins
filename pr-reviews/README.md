@@ -49,7 +49,20 @@ For each reviewer:
 | Provider, model, mode | Paseo provider and model. Use a mode that does not ask for permissions, or the agent stops until you answer. |
 | Focus | Text that the plugin adds to the shared review rules |
 
-For all reviewers: check interval, parallel review agents, the archive delay for finished reviews, the usage limit, and the weekly pace rule.
+For all reviewers: check interval, parallel review agents, the archive delay for finished reviews, the usage limit, the weekly pace rule, and the PR assistant workspace.
+
+## PR assistant
+
+Create a normal workspace, for example "Merge Sparrow", pin it, and select it as **PR assistant workspace** in the settings. Each new agent in that workspace gets these tools:
+
+| Tool | Action |
+| --- | --- |
+| `pr_overview` | List the PRs that need you, reviews in progress, and reviewer problems |
+| `pr_review_details` | Show the state, the review results, and the full notes of one PR |
+| `pr_review_start` | Start a review, or retry a failed one |
+| `pr_review_dismiss` | Remove a review result from the list |
+
+Agents in other workspaces and review agents do not get the tools. No tool merges a PR. The agent can still use `gh` like any other agent, and its instructions tell it to ask you before it merges or posts.
 
 ## Claude Code permissions
 

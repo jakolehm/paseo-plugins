@@ -3,6 +3,7 @@ import { Loading, SettingsCard, SettingsRow, SettingsSection, SettingsSelect, Se
 import { Button } from "./button";
 import { summarize } from "./labels";
 import { RestoreBackupRow } from "./restore-backup-row";
+import { useWorkspaces } from "./use-host-options";
 import { useReviewerManager } from "./use-reviewer-manager";
 
 const POLL_OPTIONS = [2, 5, 10, 15, 30, 60].map((minutes) => ({ value: String(minutes), label: `${minutes} min` }));
@@ -18,6 +19,7 @@ const USAGE_LIMIT_OPTIONS = [50, 60, 70, 80, 90, 100].map((pct) => ({ value: Str
 
 export function ReviewersSettings({ theme }: PluginSurfaceProps) {
   const manager = useReviewerManager(theme);
+  const workspaces = useWorkspaces();
   const { values } = manager;
   if (!values) return <Loading />;
 
@@ -64,6 +66,13 @@ export function ReviewersSettings({ theme }: PluginSurfaceProps) {
             value={values.hideAgents}
             onValueChange={(hideAgents) => void manager.save({ ...values, hideAgents })}
           />
+          <SettingsSelect
+            label="PR assistant workspace"
+            hint="Agents that you start in this workspace can list your PRs, and start or dismiss reviews. Start a new agent there after you change this."
+            value={values.assistantWorkspaceId}
+            options={workspaceOptions(workspaces, values.assistantWorkspaceId)}
+            onValueChange={(assistantWorkspaceId) => void manager.save({ ...values, assistantWorkspaceId })}
+          />
         </SettingsCard>
       </SettingsSection>
 
@@ -90,4 +99,10 @@ export function ReviewersSettings({ theme }: PluginSurfaceProps) {
       {manager.editor}
     </>
   );
+}
+
+function workspaceOptions(workspaces: ReturnType<typeof useWorkspaces>, selectedId: string) {
+  const options = [{ value: "", label: "None" }, ...(workspaces ?? []).map(({ id, label }) => ({ value: id, label }))];
+  if (options.some(({ value }) => value === selectedId)) return options;
+  return [...options, { value: selectedId, label: workspaces ? "Workspace not found" : "Loading…" }];
 }

@@ -5,6 +5,7 @@ import type { PaseoApi } from "@getpaseo/client";
 import { execCommand } from "@getpaseo/plugin/server";
 import type { SandboxStatus } from "../shared/sandbox";
 import type { Reviewer, ReviewSettings } from "../shared/settings";
+import { REVIEW_AGENT_LABEL } from "./assistant-tools";
 import type { Daemon } from "./daemon";
 import type { GitHub } from "./github";
 import { repairKeptCommit } from "./kept-commit";
@@ -225,7 +226,7 @@ export class ReviewRunner {
         background: this.hideAgents,
         prompt: reviewPrompt(record),
         outputSchema: reviewOutcomeJsonSchema,
-        labels: { "pr-reviews": reviewer.id },
+        labels: { [REVIEW_AGENT_LABEL]: reviewer.id },
         ...(record.account ? { metadata: { [ZEROSUB_ACCOUNT_KEY]: record.account } } : {}),
       });
       const previous = this.checkoutQueues.get(checkout) ?? Promise.resolve();
