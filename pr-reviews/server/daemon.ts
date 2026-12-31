@@ -36,10 +36,9 @@ export class Daemon {
   private connect() {
     if (!this.connection) {
       const home = process.env.PASEO_HOME ?? join(homedir(), ".paseo");
-      const client = createHostClient(readListenAddress(home), {
+      const client = createHostClient(readOwnerEndpoint(home), {
         clientId: `${PLUGIN_ID}-${randomUUID()}`,
         clientType: "cli",
-        localCredential: () => readFileSync(join(home, "local-credential"), "utf8").trim(),
       });
       this.connection = client.connect().then(() => ({ client, api: createPaseoApi(client) }));
       this.connection.catch(() => (this.connection = null));
@@ -48,8 +47,8 @@ export class Daemon {
   }
 }
 
-function readListenAddress(home: string): string {
-  const lock = JSON.parse(readFileSync(join(home, "paseo.pid"), "utf8")) as { listen?: unknown };
-  if (typeof lock.listen !== "string") throw new Error(`No daemon address in ${home}/paseo.pid`);
-  return lock.listen;
+function readOwnerEndpoint(home: string): string {
+  const lock = JSON.parse(readFileSync(join(home, "paseo.pid"), "utf8")) as { ownerEndpoint?: unknown };
+  if (typeof lock.ownerEndpoint !== "string") throw new Error(`No owner endpoint in ${home}/paseo.pid`);
+  return lock.ownerEndpoint;
 }

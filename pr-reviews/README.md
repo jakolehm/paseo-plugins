@@ -23,7 +23,7 @@ Each reviewer has its own repos, focus, provider, approval policy, and PR select
 
 ## Requirements
 
-- Paseo 0.14.0 or later, with plugins enabled: `"pluginsEnabled": true` in `~/.paseo/config.json`.
+- Paseo 0.22.0 or later, with plugins enabled: `"pluginsEnabled": true` in `~/.paseo/config.json`.
 - `gh` on the PATH of the daemon, logged in.
 - `codex` on the PATH, if you use the second opinion.
 - A Paseo project for each repo that a reviewer covers.

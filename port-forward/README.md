@@ -16,7 +16,7 @@ The same plugin runs on both daemons. The local daemon listens on `127.0.0.1` an
 
 ## Requirements
 
-- Paseo 0.14.0 or later on all daemons.
+- Paseo 0.22.0 or later on all daemons.
 - Plugins enabled on all daemons: `"pluginsEnabled": true` in `~/.paseo/config.json`, then `paseo reload`.
 - `npm` on the PATH of each daemon, for the install from GitHub.
 
