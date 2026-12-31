@@ -4,6 +4,10 @@ import { useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import type { PrStatus } from "../shared/dashboard";
 
+const ICON_SIZE = 14;
+const ICON_GAP = 6;
+export const STATUS_ICONS_WIDTH = 3 * ICON_SIZE + 2 * ICON_GAP;
+
 type Tone = "success" | "warning" | "danger" | "muted";
 
 interface StatusIcon {
@@ -41,13 +45,13 @@ export function StatusIcons({ theme, status }: { theme: PluginTheme; status: PrS
     danger: theme.colors.statusDanger,
     muted: theme.colors.foregroundMuted,
   };
-  const icons = [REVIEW[status.review], CHECKS[status.checks], MERGE[status.merge]].filter(
-    (icon): icon is StatusIcon => icon !== null,
-  );
+  const slots = { review: REVIEW[status.review], checks: CHECKS[status.checks], merge: MERGE[status.merge] };
   return (
-    <View style={{ flexDirection: "row", gap: 6, alignItems: "center" }}>
-      {icons.map((icon) => (
-        <IconWithTooltip key={icon.label} theme={theme} icon={icon} color={colors[icon.tone]} />
+    <View style={{ flexDirection: "row", gap: ICON_GAP, alignItems: "center" }}>
+      {Object.entries(slots).map(([slot, icon]) => (
+        <View key={slot} style={{ width: ICON_SIZE, height: ICON_SIZE }}>
+          {icon && <IconWithTooltip theme={theme} icon={icon} color={colors[icon.tone]} />}
+        </View>
       ))}
     </View>
   );
@@ -63,7 +67,7 @@ function IconWithTooltip({ theme, icon, color }: { theme: PluginTheme; icon: Sta
       onPress={() => setShown((current) => !current)}
       style={{ position: "relative" }}
     >
-      <Icon name={icon.icon} size={14} color={color} />
+      <Icon name={icon.icon} size={ICON_SIZE} color={color} />
       {shown && (
         <View
           pointerEvents="none"

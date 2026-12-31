@@ -2,6 +2,7 @@ import type { PluginTheme } from "@getpaseo/plugin";
 import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
+import { groupFailures } from "../shared/group-failures";
 import { useDashboard } from "./use-dashboard";
 
 interface Count {
@@ -16,7 +17,7 @@ export function ReviewsSidebarItem({ theme, currentScreen, openScreen }: PluginS
   const { colors } = theme;
   const counts: Count[] = dashboard
     ? [
-        { icon: "Bot", count: dashboard.actionNeeded.agents.length, color: colors.statusDanger, label: "review agents need you" },
+        { icon: "Bot", count: groupFailures(dashboard.actionNeeded.agents).length, color: colors.statusDanger, label: "agent problems need you" },
         { icon: "Eye", count: dashboard.actionNeeded.reviews.length, color: colors.statusWarning, label: "PRs wait for your review" },
         { icon: "GitPullRequest", count: dashboard.actionNeeded.ownPullRequests.length, color: colors.accent, label: "of your PRs need action" },
         { icon: "LoaderCircle", count: dashboard.inProgress.length, color: colors.foregroundMuted, label: "reviews run now" },

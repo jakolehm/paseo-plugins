@@ -74,12 +74,14 @@ export function buildDashboard(store: ReviewStore, watcher: Watcher, attention: 
       recordRow(record, record.outcome!.findings > 0 ? `${findings(record)}, waiting for the author` : `Waiting for the author: ${record.outcome!.reason}`),
     );
 
-  const needsAction = new Set([...agents, ...reviews].map((row) => prKey(row.repo, row.number)));
+  const listed = new Set(
+    [...agents, ...reviews, ...ownPullRequests, ...inProgress, ...waitingOnOthers].map((row) => prKey(row.repo, row.number)),
+  );
   const recent = store
     .records()
     .filter((record) => record.status === "done" && record.finishedAt && now - Date.parse(record.finishedAt) < RECENT_MS);
-  const recentlyDone = recent
-    .filter((record) => !needsAction.has(prKey(record.repo, record.number)))
+  const recentlyDone = latestPerPullRequest(recent)
+    .filter((record) => !listed.has(prKey(record.repo, record.number)))
     .map((record) => recordRow(record, `${EVENT_LABELS[record.outcome!.event]} · ${findings(record)} · ${record.outcome!.reason}`));
 
   const known = new Map(

@@ -33,17 +33,18 @@ export class Attention {
   }
 }
 
-// Ordered from most to least urgent: feedback to answer, then conflicts, then a PR that is ready to merge.
+// Rank 0 shows first: a PR that is ready to merge, then feedback to answer, then conflicts.
+// The list starts with the blockers, so an approved PR with open threads does not rank as ready.
 export function authorActions(pr: PullRequest, me: string): { reasons: string[]; rank: number } | null {
   if (pr.isDraft) return null;
   const unanswered = pr.threads.filter(
     (thread) => !thread.resolved && thread.last !== null && thread.last.author !== me && !thread.last.isBot,
   ).length;
   const actions = [
-    { rank: 0, reason: pr.reviewDecision === "CHANGES_REQUESTED" && "Changes requested" },
-    { rank: 0, reason: unanswered > 0 && `${unanswered} unanswered review ${unanswered === 1 ? "thread" : "threads"}` },
-    { rank: 1, reason: pr.mergeable === "CONFLICTING" && "Merge conflicts" },
-    { rank: 2, reason: pr.reviewDecision === "APPROVED" && pr.mergeable === "MERGEABLE" && "Approved, ready to merge" },
+    { rank: 1, reason: pr.reviewDecision === "CHANGES_REQUESTED" && "Changes requested" },
+    { rank: 1, reason: unanswered > 0 && `${unanswered} unanswered review ${unanswered === 1 ? "thread" : "threads"}` },
+    { rank: 2, reason: pr.mergeable === "CONFLICTING" && "Merge conflicts" },
+    { rank: 0, reason: pr.reviewDecision === "APPROVED" && pr.mergeable === "MERGEABLE" && "Approved, ready to merge" },
   ].filter((action): action is { rank: number; reason: string } => Boolean(action.reason));
   if (actions.length === 0) return null;
   return { reasons: actions.map((action) => action.reason), rank: actions[0].rank };

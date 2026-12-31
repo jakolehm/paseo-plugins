@@ -3,14 +3,15 @@ import type { PluginScreenProps } from "@getpaseo/plugin/client";
 import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Loading, ScrollView, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo, useState } from "react";
+import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
 import { Pressable, Text, View } from "react-native";
+import { groupFailures } from "../shared/group-failures";
 import { formatTokens } from "../shared/tokens";
-import { checkNowRpc, dismissRpc, restoreAgentRpc, type Dashboard, type PrRow, type QualityCounts, type ReviewerStatus } from "../shared/dashboard";
+import { checkNowRpc, dismissRpc, restoreAgentRpc, reviewNowRpc, type Dashboard, type PrRow, type QualityCounts, type ReviewerStatus } from "../shared/dashboard";
 import { Button } from "./button";
 import { NextCheck } from "./next-check";
 import { ReviewNowDialog, type PrRef } from "./review-now-dialog";
-import { StatusIcons } from "./status-icons";
+import { STATUS_ICONS_WIDTH, StatusIcons } from "./status-icons";
 import { DASHBOARD_QUERY_KEY, useDashboard } from "./use-dashboard";
 import { useReviewerManager } from "./use-reviewer-manager";
 
@@ -25,7 +26,6 @@ interface Screen {
   openAgent?: OpenAgent;
   startReview: StartReview;
   reviewerColors: Map<string, string>;
-  twoColumns: boolean;
 }
 
 const ScreenContext = createContext<Screen | null>(null);
@@ -36,10 +36,13 @@ function useScreen() {
   return value;
 }
 
-const TWO_COLUMNS_MIN_WIDTH = 1100;
+type Tab = "pull-requests" | "reviewers" | "stats";
+
+const TWO_COLUMNS_MIN_WIDTH = 900;
 
 export function ReviewsScreen({ theme, layout, navigation }: PluginScreenProps) {
   const [reviewTarget, setReviewTarget] = useState<{ target: PrRef | null } | null>(null);
+  const [tab, setTab] = useState<Tab>("pull-requests");
   const [width, setWidth] = useState(0);
   const twoColumns = !layout.compact && width >= TWO_COLUMNS_MIN_WIDTH;
   const dashboard = useDashboard();
@@ -51,7 +54,6 @@ export function ReviewsScreen({ theme, layout, navigation }: PluginScreenProps) 
       openAgent: navigation ? (agentId: string) => navigation.openAgent({ agentId }) : undefined,
       startReview: (target: PrRef | null) => setReviewTarget({ target }),
       reviewerColors: new Map((reviewers ?? []).map((reviewer) => [reviewer.id, reviewer.color])),
-      twoColumns,
     }),
     [theme, layout.compact, twoColumns, navigation, reviewers],
   );
@@ -66,27 +68,42 @@ export function ReviewsScreen({ theme, layout, navigation }: PluginScreenProps) 
         contentContainerStyle={value.styles.content}
         onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
       >
-        <View style={value.styles.columns}>
-          <View style={value.styles.side}>
-            <AutomationStatus
-              reviewers={dashboard.reviewers}
-              usageHold={dashboard.usageHold}
-              reviewAccounts={dashboard.reviewAccounts}
-              syncedAt={dashboard.syncedAt}
-              nextCheck={dashboard.nextCheck}
-            />
-            {dashboard.error && <Text style={value.styles.error}>GitHub sync failed: {dashboard.error}</Text>}
-            <RecentStats stats={dashboard.recentStats} />
-            <ReviewQuality quality={dashboard.quality} />
-            {twoColumns && <Reviewers reviewers={dashboard.reviewers} manager={manager} />}
+        <View style={value.styles.page}>
+          <AutomationStatus
+            reviewers={dashboard.reviewers}
+            usageHold={dashboard.usageHold}
+            reviewAccounts={dashboard.reviewAccounts}
+            syncedAt={dashboard.syncedAt}
+            nextCheck={dashboard.nextCheck}
+          />
+          {dashboard.error && <Text style={value.styles.error}>GitHub sync failed: {dashboard.error}</Text>}
+          <View style={value.styles.toolbar}>
+            <TabButton label="Pull requests" active={tab === "pull-requests"} onPress={() => setTab("pull-requests")} />
+            <TabButton label={reviewersTabLabel(dashboard.reviewers)} active={tab === "reviewers"} onPress={() => setTab("reviewers")} />
+            <TabButton label="Stats" active={tab === "stats"} onPress={() => setTab("stats")} />
+            <View style={value.styles.toolbarEnd}>
+              <Button theme={theme} label="Review a PR" onPress={() => value.startReview(null)} />
+            </View>
           </View>
-          <View style={value.styles.main}>
-            <ActionNeeded groups={dashboard.actionNeeded} />
-            <PrSection title="In progress" rows={dashboard.inProgress} />
-            <PrSection title="Waiting on others" rows={dashboard.waitingOnOthers} />
-            <PrSection title="Reviewed in the last 24 hours" rows={dashboard.recentlyDone} />
-            {!twoColumns && <Reviewers reviewers={dashboard.reviewers} manager={manager} />}
-          </View>
+          {tab === "pull-requests" && (
+            <>
+              <ActionNeeded groups={dashboard.actionNeeded} />
+              <PrSection title="In progress" rows={dashboard.inProgress} />
+              <PrSection title="Waiting on others" rows={dashboard.waitingOnOthers} startClosed />
+              <PrSection title="Reviewed in the last 24 hours" rows={dashboard.recentlyDone} startClosed />
+            </>
+          )}
+          {tab === "reviewers" && <Reviewers reviewers={dashboard.reviewers} manager={manager} />}
+          {tab === "stats" && (
+            <View style={value.styles.columns}>
+              <View style={value.styles.column}>
+                <RecentStats stats={dashboard.recentStats} />
+              </View>
+              <View style={value.styles.column}>
+                <ReviewQuality quality={dashboard.quality} />
+              </View>
+            </View>
+          )}
         </View>
       </ScrollView>
       {manager.editor}
@@ -101,6 +118,26 @@ export function ReviewsScreen({ theme, layout, navigation }: PluginScreenProps) 
       )}
     </ScreenContext.Provider>
   );
+}
+
+function TabButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+  const { styles } = useScreen();
+  return (
+    <Pressable
+      accessibilityRole="tab"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [styles.tab, active && styles.tabActive, pressed && styles.rowPressed]}
+    >
+      <Text style={active ? styles.tabTextActive : styles.tabText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// The tab hides the reviewer errors, so its label must show that there are some.
+function reviewersTabLabel(reviewers: ReviewerStatus[]) {
+  const failing = reviewers.filter((reviewer) => reviewer.error).length;
+  return failing > 0 ? `Reviewers (${count(failing, "problem")})` : "Reviewers";
 }
 
 function AutomationStatus({
@@ -122,7 +159,7 @@ function AutomationStatus({
   const holding = active.length > 0 && usageHold;
   const headline =
     active.length === 0
-      ? "Automatic reviews are off. Add or resume a reviewer below. This page still shows what waits on you on GitHub."
+      ? "Automatic reviews are off. Add or resume a reviewer on the Reviewers tab. This page still shows what waits on you on GitHub."
       : holding
         ? `New automatic reviews wait: ${usageHold}. Running and manual reviews continue.`
         : "Automatic reviews are on.";
@@ -148,20 +185,58 @@ function AutomationStatus({
 
 function ActionNeeded({ groups }: { groups: Dashboard["actionNeeded"] }) {
   const { styles } = useScreen();
-  const count = groups.agents.length + groups.reviews.length + groups.ownPullRequests.length;
-  const parts = [
-    { title: "Review agents", rows: groups.agents },
-    { title: "Your review", rows: groups.reviews },
-    { title: "Your PRs", rows: groups.ownPullRequests },
-  ].filter((part) => part.rows.length > 0);
+  const failures = groupFailures(groups.agents);
+  const mostTokens = Math.max(0, ...groups.agents.map((row) => row.tokens ?? 0));
+  const count = failures.length + groups.reviews.length + groups.ownPullRequests.length;
   if (count === 0) return <PrSection title="Action needed" rows={[]} empty="Nothing waits on you." />;
   return (
     <View style={styles.group}>
       <Text style={styles.groupTitle}>Action needed ({count})</Text>
-      {parts.map((part) => (
-        <PrSection key={part.title} title={part.title} rows={part.rows} highlight />
-      ))}
+      <PrSection title="Your review" rows={groups.reviews} highlight />
+      <PrSection title="Your PRs" rows={groups.ownPullRequests} highlight />
+      {failures.length > 0 && (
+        <Section title="Review agents" count={failures.length} highlight>
+          {failures.map((rows, index) =>
+            rows.length === 1 ? (
+              <PullRequestRow key={rows[0].key} row={rows[0]} first={index === 0} mostTokens={mostTokens} />
+            ) : (
+              <FailureGroup key={rows[0].reason} rows={rows} first={index === 0} mostTokens={mostTokens} />
+            ),
+          )}
+        </Section>
+      )}
     </View>
+  );
+}
+
+function FailureGroup({ rows, first, mostTokens }: { rows: PrRow[]; first: boolean; mostTokens: number }) {
+  const { theme, styles } = useScreen();
+  const [open, setOpen] = useState(false);
+  const reviewNow = useRpc(reviewNowRpc);
+  const retry = useDashboardMutation(async () => {
+    const starts = await Promise.allSettled(rows.map(({ repo, number, reviewerId }) => reviewNow({ repo, number, reviewerId: reviewerId! })));
+    const refused = starts.filter((start) => start.status === "rejected");
+    if (refused.length > 0) throw new Error(`${count(refused.length, "review")} did not start: ${refused[0].reason.message}`);
+  });
+  return (
+    <>
+      <View style={[styles.row, !first && styles.rowDivider]}>
+        <View style={styles.rowMain}>
+          <View style={styles.rowTitleLine}>
+            <View style={styles.rowLead}>
+              <Icon name="TriangleAlert" size={14} color={theme.colors.statusDanger} />
+            </View>
+            <Text style={styles.rowTitle} numberOfLines={1}>
+              {count(rows.length, "review")} failed for the same reason
+            </Text>
+          </View>
+          <Details text={`${age(rows[0].at)} ago · ${rows[0].reason}`} open={open} onToggle={() => setOpen(!open)} />
+          {retry.error && <Text style={styles.error}>{retry.error.message}</Text>}
+        </View>
+        <Button theme={theme} label="Retry all" busy={retry.isPending} onPress={() => retry.mutate(undefined)} />
+      </View>
+      {open && rows.map((row) => <PullRequestRow key={row.key} row={row} first={false} mostTokens={mostTokens} />)}
+    </>
   );
 }
 
@@ -328,32 +403,66 @@ function PrSection({
   rows,
   empty,
   highlight = false,
+  startClosed = false,
 }: {
   title: string;
   rows: PrRow[];
   empty?: string;
   highlight?: boolean;
+  startClosed?: boolean;
 }) {
-  const { styles } = useScreen();
   if (rows.length === 0 && !empty) return null;
   const mostTokens = Math.max(0, ...rows.map((row) => row.tokens ?? 0));
   return (
-    <SettingsSection title={title}>
-      <View style={highlight && rows.length > 0 ? styles.highlight : undefined}>
-        <SettingsCard>
-          {rows.length === 0 && empty && <SettingsRow label={empty} />}
-          {rows.map((row, index) => (
-            <PullRequestRow key={row.key} row={row} first={index === 0} mostTokens={mostTokens} />
-          ))}
-        </SettingsCard>
-      </View>
-    </SettingsSection>
+    <Section title={title} count={rows.length} highlight={highlight && rows.length > 0} startClosed={startClosed}>
+      {rows.length === 0 && empty && <SettingsRow label={empty} />}
+      {rows.map((row, index) => (
+        <PullRequestRow key={row.key} row={row} first={index === 0} mostTokens={mostTokens} />
+      ))}
+    </Section>
+  );
+}
+
+function Section({
+  title,
+  count,
+  highlight = false,
+  startClosed = false,
+  children,
+}: {
+  title: string;
+  count: number;
+  highlight?: boolean;
+  startClosed?: boolean;
+  children: ReactNode;
+}) {
+  const { theme, styles } = useScreen();
+  const [open, setOpen] = useState(!startClosed);
+  return (
+    <View style={styles.section}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open }}
+        onPress={() => setOpen(!open)}
+        style={({ pressed }) => [styles.sectionHeader, pressed && styles.rowPressed]}
+      >
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={theme.colors.foregroundMuted} />
+        <Text style={styles.sectionTitle}>{count > 0 ? `${title} (${count})` : title}</Text>
+      </Pressable>
+      {open && (
+        <View>
+          <SettingsCard>{children}</SettingsCard>
+          {highlight && <View pointerEvents="none" style={styles.highlight} />}
+        </View>
+      )}
+    </View>
   );
 }
 
 function PullRequestRow({ row, first, mostTokens }: { row: PrRow; first: boolean; mostTokens: number }) {
   const { theme, styles, openAgent } = useScreen();
   const restore = useDashboardMutation(useRpc(restoreAgentRpc));
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const opensAgent = Boolean(row.agentId && openAgent);
   const open = async () => {
     if (!opensAgent) return void openExternalUrl(row.url);
@@ -362,24 +471,42 @@ function PullRequestRow({ row, first, mostTokens }: { row: PrRow; first: boolean
   };
   return (
     <View style={[styles.row, !first && styles.rowDivider]}>
-      <Pressable
-        accessibilityRole="link"
-        accessibilityLabel={opensAgent ? `Open the review agent for ${row.repo}#${row.number}` : `Open ${row.repo}#${row.number} on GitHub`}
-        onPress={open}
-        style={({ pressed }) => [styles.rowMain, pressed && styles.rowPressed]}
-      >
-        <View style={styles.rowTitleLine}>
-          {row.status && <StatusIcons theme={theme} status={row.status} />}
-          <Text style={styles.rowTitle}>{row.title}</Text>
-        </View>
-        <Text style={styles.rowHint}>{describe(row)}</Text>
-      </Pressable>
+      <View style={styles.rowMain}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel={opensAgent ? `Open the review agent for ${row.repo}#${row.number}` : `Open ${row.repo}#${row.number} on GitHub`}
+          onPress={open}
+          style={({ pressed }) => [styles.rowTitleLine, pressed && styles.rowPressed]}
+        >
+          <View style={[styles.rowLead, !row.status && styles.rowLeadEmpty]}>
+            {row.status && <StatusIcons theme={theme} status={row.status} />}
+          </View>
+          <Text style={styles.rowTitle} numberOfLines={detailsOpen ? undefined : 1}>
+            {row.title}
+          </Text>
+        </Pressable>
+        <Details text={describe(row)} open={detailsOpen} onToggle={() => setDetailsOpen(!detailsOpen)} />
+      </View>
       <View style={styles.actions}>
-        {row.tokens ? <TokenMeter tokens={row.tokens} most={mostTokens} /> : <View style={styles.tokenMeter} />}
+        {row.tokens ? <TokenMeter tokens={row.tokens} most={mostTokens} /> : null}
         <ReviewerBadge name={row.reviewer} reviewerId={row.reviewerId} />
         <RowActions row={row} />
       </View>
     </View>
+  );
+}
+
+function Details({ text, open, onToggle }: { text: string; open: boolean; onToggle: () => void }) {
+  const { theme, styles } = useScreen();
+  return (
+    <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={onToggle} style={styles.details}>
+      <View style={[styles.rowLead, styles.detailsIcon]}>
+        <Icon name={open ? "ChevronDown" : "ChevronRight"} size={14} color={theme.colors.foregroundMuted} />
+      </View>
+      <Text style={styles.rowHint} numberOfLines={open ? undefined : 1}>
+        {text}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -410,51 +537,55 @@ function ReviewerBadge({ name, reviewerId }: { name: string | null; reviewerId: 
 }
 
 function RowActions({ row }: { row: PrRow }) {
-  const { startReview } = useScreen();
+  const { styles, startReview } = useScreen();
   const dismiss = useDashboardMutation(useRpc(dismissRpc));
   return (
     <>
       <IconButton icon="Play" label="Review now" onPress={() => startReview({ repo: row.repo, number: row.number, reviewerId: row.reviewerId })} />
       <IconButton icon="ExternalLink" label="Open on GitHub" onPress={() => openExternalUrl(row.url)} />
-      {row.dismissible && <IconButton icon="X" label="Dismiss" onPress={() => dismiss.mutate({ key: row.key })} />}
+      {row.dismissible ? (
+        <IconButton icon="X" label="Dismiss" onPress={() => dismiss.mutate({ key: row.key })} />
+      ) : (
+        <View style={styles.iconButtonSlot} />
+      )}
     </>
   );
 }
 
 function Reviewers({ reviewers, manager }: { reviewers: ReviewerStatus[]; manager: ReviewerManager }) {
-  const { theme, startReview, twoColumns } = useScreen();
+  const { theme } = useScreen();
   return (
     <SettingsSection
       title="Reviewers"
-      trailing={
-        <View style={{ flexDirection: "row", gap: 8 }}>
-          <Button theme={theme} label="Review a PR" onPress={() => startReview(null)} />
-          <Button theme={theme} label="Add reviewer" onPress={manager.addReviewer} />
-        </View>
-      }
+      trailing={<Button theme={theme} label="Add reviewer" onPress={manager.addReviewer} />}
     >
       <SettingsCard>
         {reviewers.length === 0 && <SettingsRow label="No reviewers" hint="Add a reviewer to start automatic reviews." />}
         {reviewers.map((reviewer) => (
-          <SettingsRow
-            key={reviewer.id}
-            label={reviewer.enabled ? reviewer.name : `${reviewer.name} (paused)`}
-            hint={describeReviewer(reviewer, twoColumns)}
-            error={reviewer.error}
-          >
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <Icon name="Bot" size={16} color={reviewer.color} />
-              <IconButton
-                icon={reviewer.enabled ? "Pause" : "Play"}
-                label={reviewer.enabled ? `Pause ${reviewer.name}` : `Resume ${reviewer.name}`}
-                onPress={() => manager.setEnabled(reviewer.id, !reviewer.enabled)}
-              />
-              <IconButton icon="Pencil" label={`Edit ${reviewer.name}`} onPress={() => manager.editReviewer(reviewer.id)} />
-            </View>
-          </SettingsRow>
+          <ReviewerRow key={reviewer.id} reviewer={reviewer} manager={manager} />
         ))}
       </SettingsCard>
     </SettingsSection>
+  );
+}
+
+function ReviewerRow({ reviewer, manager }: { reviewer: ReviewerStatus; manager: ReviewerManager }) {
+  return (
+    <SettingsRow
+      label={reviewer.enabled ? reviewer.name : `${reviewer.name} (paused)`}
+      hint={describeReviewer(reviewer)}
+      error={reviewer.error}
+    >
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+        <Icon name="Bot" size={16} color={reviewer.color} />
+        <IconButton
+          icon={reviewer.enabled ? "Pause" : "Play"}
+          label={reviewer.enabled ? `Pause ${reviewer.name}` : `Resume ${reviewer.name}`}
+          onPress={() => manager.setEnabled(reviewer.id, !reviewer.enabled)}
+        />
+        <IconButton icon="Pencil" label={`Edit ${reviewer.name}`} onPress={() => manager.editReviewer(reviewer.id)} />
+      </View>
+    </SettingsRow>
   );
 }
 
@@ -481,19 +612,21 @@ function useDashboardMutation<Input>(call: (input: Input) => Promise<unknown>) {
 }
 
 function describe(row: PrRow) {
-  return [`${row.repo}#${row.number}`, row.reason, row.author && `by ${row.author}`, `${age(row.at)} ago`].filter(Boolean).join(" · ");
+  return [`${repoName(row.repo)}#${row.number}`, `${age(row.at)} ago`, row.reason, row.author && `by ${row.author}`].filter(Boolean).join(" · ");
 }
 
-function describeReviewer(reviewer: ReviewerStatus, showSkipped: boolean) {
-  const repos = reviewer.repos
-    .map(({ repo, checkout }) => {
-      const name = repo.split("/")[1] ?? repo;
-      return checkout ? name : `${name} (no local project)`;
-    })
-    .join(", ");
-  const skipped = showSkipped && reviewer.skipped ? ` ${reviewer.skipped}` : "";
-  const check = reviewer.lastPollAt ? `${reviewer.lastResult} · checked ${age(reviewer.lastPollAt)} ago.${skipped}` : "Not checked yet.";
-  return `${repos || "No repos"} · ${reviewer.enabled ? check : "Paused."}`;
+function repoName(repo: string) {
+  return repo.split("/")[1] ?? repo;
+}
+
+function describeReviewer(reviewer: ReviewerStatus) {
+  const repos = reviewer.repos.map(({ repo, checkout }) => (checkout ? repoName(repo) : `${repoName(repo)} (no local project)`)).join(", ");
+  return `${repos || "No repos"} · ${reviewer.enabled ? describeCheck(reviewer) : "Paused."}`;
+}
+
+function describeCheck({ lastPollAt, lastResult, skipped }: ReviewerStatus) {
+  if (!lastPollAt) return "Not checked yet.";
+  return [`checked ${age(lastPollAt)} ago.`, lastResult && `${lastResult}.`, skipped].filter(Boolean).join(" ");
 }
 
 function age(iso: string) {
@@ -508,18 +641,27 @@ function createStyles(theme: PluginTheme, compact: boolean, twoColumns: boolean)
   const { colors } = theme;
   return {
     screen: { flex: 1, backgroundColor: colors.surface0 },
-    content: { padding: compact ? 16 : 32, alignItems: twoColumns ? ("flex-start" as const) : ("center" as const) },
-    columns: {
-      width: "100%" as const,
-      maxWidth: twoColumns ? 1800 : 840,
-      flexDirection: twoColumns ? ("row-reverse" as const) : ("column" as const),
-      alignItems: "flex-start" as const,
-      gap: twoColumns ? 32 : 24,
+    content: { padding: compact ? 16 : 32, alignItems: "center" as const },
+    page: { width: "100%" as const, maxWidth: 1800, gap: 24 },
+    toolbar: { flexDirection: "row" as const, flexWrap: "wrap" as const, alignItems: "center" as const, gap: 4 },
+    toolbarEnd: { marginLeft: "auto" as const },
+    tab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
+    tabActive: { backgroundColor: colors.surface2 },
+    tabText: { color: colors.foregroundMuted, fontSize: 13 },
+    tabTextActive: { color: colors.foreground, fontSize: 13 },
+    columns: { flexDirection: twoColumns ? ("row" as const) : ("column" as const), gap: 24 },
+    column: { flex: twoColumns ? 1 : undefined, minWidth: 0, gap: 24 },
+    actions: { flexDirection: "row" as const, alignItems: "center" as const, alignSelf: compact ? ("flex-end" as const) : ("center" as const), gap: 4 },
+    highlight: {
+      position: "absolute" as const,
+      left: 0,
+      top: 0,
+      bottom: 0,
+      width: 3,
+      borderTopLeftRadius: 8,
+      borderBottomLeftRadius: 8,
+      backgroundColor: colors.statusWarning,
     },
-    side: { width: twoColumns ? 380 : ("100%" as const), gap: 24 },
-    main: { flex: twoColumns ? 1 : undefined, width: twoColumns ? undefined : ("100%" as const), minWidth: 0, gap: 24 },
-    actions: { flexDirection: "row" as const, alignItems: "center" as const, alignSelf: "flex-end" as const, gap: 4 },
-    highlight: { borderLeftWidth: 3, borderLeftColor: colors.statusWarning, borderRadius: 8, paddingLeft: 4 },
     error: { color: colors.statusDanger, fontSize: 13 },
     group: { gap: 12 },
     row: {
@@ -527,14 +669,21 @@ function createStyles(theme: PluginTheme, compact: boolean, twoColumns: boolean)
       alignItems: compact ? ("stretch" as const) : ("center" as const),
       gap: compact ? 8 : 12,
       paddingHorizontal: 16,
-      paddingVertical: 12,
+      paddingVertical: 8,
     },
     rowDivider: { borderTopWidth: 1, borderTopColor: colors.border },
-    rowMain: { flex: 1, gap: 4, borderRadius: 6 },
+    rowMain: { flex: compact ? undefined : 1, minWidth: 0, gap: 4 },
     rowPressed: { opacity: 0.6 },
     rowTitleLine: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
+    rowLead: { width: compact ? undefined : STATUS_ICONS_WIDTH, flexShrink: 0 },
+    rowLeadEmpty: { display: compact ? ("none" as const) : ("flex" as const) },
     rowTitle: { color: colors.foreground, fontSize: 14, flexShrink: 1 },
-    rowHint: { color: colors.foregroundMuted, fontSize: 13 },
+    rowHint: { color: colors.foregroundMuted, fontSize: 13, flexShrink: 1 },
+    details: { flexDirection: "row" as const, alignItems: "flex-start" as const, gap: 8 },
+    detailsIcon: { paddingTop: 1 },
+    section: { gap: 8 },
+    sectionHeader: { flexDirection: "row" as const, alignItems: "center" as const, alignSelf: "flex-start" as const, gap: 4, paddingVertical: 4 },
+    sectionTitle: { color: colors.foregroundMuted, fontSize: 13 },
     groupTitle: { color: colors.foreground, fontSize: 15, fontWeight: "600" as const },
     badge: {
       flexDirection: "row" as const,
@@ -583,6 +732,7 @@ function createStyles(theme: PluginTheme, compact: boolean, twoColumns: boolean)
     qualityBar: { height: 4, borderRadius: 2, backgroundColor: colors.accent },
     qualityValue: { color: colors.foregroundMuted, fontSize: 12, width: 80, textAlign: "right" as const },
     iconButton: { padding: 6, borderRadius: 6 },
+    iconButtonSlot: { width: 28 },
     iconButtonPressed: { backgroundColor: colors.surface2 },
   };
 }
