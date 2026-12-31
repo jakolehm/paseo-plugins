@@ -20,6 +20,7 @@ const prRowSchema = z.object({
   reviewerId: z.string().nullable(),
   agentId: z.string().nullable(),
   archived: z.boolean(),
+  closed: z.boolean(),
   reason: z.string(),
   at: z.string(),
   dismissible: z.boolean(),
@@ -58,7 +59,7 @@ const dashboardSchema = z.object({
   error: z.string().nullable(),
   usageHold: z.string().nullable(),
   reviewAccounts: z.array(z.string()),
-  nextCheck: z.object({ from: z.string(), at: z.string() }).nullable(),
+  nextCheckAt: z.string().nullable(),
   actionNeeded: z.object({
     agents: z.array(prRowSchema),
     reviews: z.array(prRowSchema),

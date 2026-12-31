@@ -38,6 +38,12 @@ const MERGE: Record<PrStatus["merge"], StatusIcon | null> = {
   unknown: null,
 };
 
+const CLOSED: StatusIcon = { icon: "GitPullRequestClosed", tone: "muted", label: "Not open at the last check" };
+
+export function ClosedIcon({ theme }: { theme: PluginTheme }) {
+  return <IconWithTooltip theme={theme} icon={CLOSED} color={theme.colors.foregroundMuted} />;
+}
+
 export function StatusIcons({ theme, status }: { theme: PluginTheme; status: PrStatus }) {
   const colors: Record<Tone, string> = {
     success: theme.colors.statusSuccess,

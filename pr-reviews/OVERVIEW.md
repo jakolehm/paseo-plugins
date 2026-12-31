@@ -19,7 +19,7 @@ Open **Reviews** in the sidebar. The badges show the agents that need you, the P
 
 The **Reviewers** tab shows the status of each reviewer. The **Stats** tab shows the reviews of the last 24 hours and the PR quality.
 
-The status card shows the time to the next check, and a button checks GitHub now.
+The status line shows the time to the next check, and a button checks GitHub now. After a restart, the lists show when the first check is complete.
 
 Click the details line of a row to read the full note. Dismiss a failed review to try it again on the same commit. Reviews that failed for the same reason show as one row, and **Retry all** starts them again. A finished review that needs nothing from you is archived after a delay. Open its row to restore the workspace.
 

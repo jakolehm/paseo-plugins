@@ -1,35 +1,9 @@
-import type { PluginTheme } from "@getpaseo/plugin";
 import { useEffect, useState } from "react";
-import { Text, View } from "react-native";
+import { Text } from "react-native";
 
-interface Props {
-  theme: PluginTheme;
-  from: string;
-  at: string;
-}
-
-export function NextCheck({ theme, from, at }: Props) {
-  const now = useNow();
-  const next = Date.parse(at);
-  const start = Date.parse(from);
-  const remaining = next - now;
-  const left = remaining <= 0 || next === start ? 0 : remaining / (next - start);
-  return (
-    <View style={{ gap: 6 }}>
-      <Text style={{ color: theme.colors.foregroundMuted, fontSize: 12 }}>
-        {remaining > 0 ? `Next check in ${countdown(remaining)}` : "Checking GitHub now…"}
-      </Text>
-      <View style={{ height: 3, borderRadius: 2, backgroundColor: theme.colors.surface2, overflow: "hidden" }}>
-        <View
-          style={{
-            height: 3,
-            width: `${Math.round(Math.min(1, Math.max(0, left)) * 100)}%`,
-            backgroundColor: theme.colors.statusSuccess,
-          }}
-        />
-      </View>
-    </View>
-  );
+export function NextCheck({ at }: { at: string }) {
+  const remaining = Date.parse(at) - useNow();
+  return <Text>{remaining > 0 ? `Next check in ${countdown(remaining)}` : "Checking GitHub now…"}</Text>;
 }
 
 function useNow() {

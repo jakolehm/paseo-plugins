@@ -38,7 +38,7 @@ export class Watcher {
   private checkouts = new Map<string, string>();
   private readonly currentNames = new Map<string, string>();
   private timer: NodeJS.Timeout | null = null;
-  private nextCheck: { from: string; at: string } | null = null;
+  private nextCheckAt: string | null = null;
   private polling: Promise<number> | null = null;
   private backoffMs = 0;
   private disposed = false;
@@ -81,7 +81,7 @@ export class Watcher {
   }
 
   scheduledCheck() {
-    return this.nextCheck;
+    return this.nextCheckAt;
   }
 
   // The ZeroSub accounts that new reviews start on.
@@ -159,7 +159,7 @@ export class Watcher {
   private schedule(delayMs: number) {
     if (this.disposed) return;
     if (this.timer) clearTimeout(this.timer);
-    this.nextCheck = { from: new Date().toISOString(), at: new Date(Date.now() + delayMs).toISOString() };
+    this.nextCheckAt = new Date(Date.now() + delayMs).toISOString();
     this.timer = setTimeout(() => void this.tick(), delayMs);
   }
 

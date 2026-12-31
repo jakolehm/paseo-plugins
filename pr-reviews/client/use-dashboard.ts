@@ -14,3 +14,8 @@ export function useDashboard(): Dashboard | undefined {
   });
   return data;
 }
+
+// The reviews in the store can be out of date after a restart. Only GitHub knows which PRs still need action.
+export function awaitsFirstSync({ syncedAt, error }: Dashboard) {
+  return syncedAt === null && error === null;
+}

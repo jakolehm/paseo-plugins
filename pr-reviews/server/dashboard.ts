@@ -91,7 +91,7 @@ export function buildDashboard(store: ReviewStore, watcher: Watcher, attention: 
     rows.map((row) => {
       const key = prKey(row.repo, row.number);
       const pr = watcher.openPullRequest(row.repo, key) ?? known.get(key);
-      return { ...row, status: pr ? prStatus(pr) : null };
+      return { ...row, status: pr ? prStatus(pr) : null, closed: !watcher.isOpen(row.repo, key) };
     });
 
   return {
@@ -100,7 +100,7 @@ export function buildDashboard(store: ReviewStore, watcher: Watcher, attention: 
     error,
     usageHold: watcher.usageHold(),
     reviewAccounts: watcher.reviewAccounts(),
-    nextCheck: watcher.scheduledCheck(),
+    nextCheckAt: watcher.scheduledCheck(),
     actionNeeded: {
       agents: withStatus(agents),
       reviews: withStatus(reviews),
@@ -144,6 +144,7 @@ function recordRow(record: ReviewRecord, reason: string, dismissible = false): P
     reviewerId: record.reviewerId,
     agentId: record.agentId,
     archived: record.archived ?? false,
+    closed: false,
     reason,
     at: record.finishedAt ?? record.queuedAt,
     dismissible,
@@ -164,6 +165,7 @@ function githubRow(pr: PullRequest, kind: string, reason: string, at: string, wa
     reviewerId: watcher.reviewerFor(pr.repo)?.id ?? null,
     agentId: null,
     archived: false,
+    closed: false,
     reason,
     at,
     dismissible: false,

@@ -3,7 +3,7 @@ import type { PluginSidebarItemProps } from "@getpaseo/plugin/client";
 import { Icon, SidebarRow } from "@getpaseo/plugin/client/ui";
 import { Text, View } from "react-native";
 import { groupFailures } from "../shared/group-failures";
-import { useDashboard } from "./use-dashboard";
+import { awaitsFirstSync, useDashboard } from "./use-dashboard";
 
 interface Count {
   icon: string;
@@ -15,7 +15,7 @@ interface Count {
 export function ReviewsSidebarItem({ theme, currentScreen, openScreen }: PluginSidebarItemProps) {
   const dashboard = useDashboard();
   const { colors } = theme;
-  const counts: Count[] = dashboard
+  const counts: Count[] = dashboard && !awaitsFirstSync(dashboard)
     ? [
         { icon: "Bot", count: groupFailures(dashboard.actionNeeded.agents).length, color: colors.statusDanger, label: "agent problems need you" },
         { icon: "Eye", count: dashboard.actionNeeded.reviews.length, color: colors.statusWarning, label: "PRs wait for your review" },

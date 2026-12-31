@@ -4,15 +4,15 @@ import { openExternalUrl, useRpc } from "@getpaseo/plugin/client";
 import { Icon, Loading, ScrollView, SettingsCard, SettingsRow, SettingsSection } from "@getpaseo/plugin/client/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useMemo, useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, Text, View } from "react-native";
 import { groupFailures } from "../shared/group-failures";
 import { formatTokens } from "../shared/tokens";
 import { checkNowRpc, dismissRpc, restoreAgentRpc, reviewNowRpc, type Dashboard, type PrRow, type QualityCounts, type ReviewerStatus } from "../shared/dashboard";
 import { Button } from "./button";
 import { NextCheck } from "./next-check";
 import { ReviewNowDialog, type PrRef } from "./review-now-dialog";
-import { STATUS_ICONS_WIDTH, StatusIcons } from "./status-icons";
-import { DASHBOARD_QUERY_KEY, useDashboard } from "./use-dashboard";
+import { ClosedIcon, STATUS_ICONS_WIDTH, StatusIcons } from "./status-icons";
+import { awaitsFirstSync, DASHBOARD_QUERY_KEY, useDashboard } from "./use-dashboard";
 import { useReviewerManager } from "./use-reviewer-manager";
 
 type ReviewerManager = ReturnType<typeof useReviewerManager>;
@@ -63,49 +63,53 @@ export function ReviewsScreen({ theme, layout, navigation }: PluginScreenProps) 
 
   return (
     <ScreenContext.Provider value={value}>
-      <ScrollView
-        style={value.styles.screen}
-        contentContainerStyle={value.styles.content}
-        onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
-      >
-        <View style={value.styles.page}>
-          <AutomationStatus
-            reviewers={dashboard.reviewers}
-            usageHold={dashboard.usageHold}
-            reviewAccounts={dashboard.reviewAccounts}
-            syncedAt={dashboard.syncedAt}
-            nextCheck={dashboard.nextCheck}
-          />
-          {dashboard.error && <Text style={value.styles.error}>GitHub sync failed: {dashboard.error}</Text>}
-          <View style={value.styles.toolbar}>
-            <TabButton label="Pull requests" active={tab === "pull-requests"} onPress={() => setTab("pull-requests")} />
-            <TabButton label={reviewersTabLabel(dashboard.reviewers)} active={tab === "reviewers"} onPress={() => setTab("reviewers")} />
+      <View style={value.styles.screen} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+        <View style={value.styles.tabBar}>
+          <View accessibilityRole="tablist" style={value.styles.tabs}>
+            <TabButton label={pullRequestsTabLabel(dashboard)} active={tab === "pull-requests"} onPress={() => setTab("pull-requests")} />
+            <TabButton
+              label="Reviewers"
+              alert={dashboard.reviewers.some((reviewer) => reviewer.error)}
+              active={tab === "reviewers"}
+              onPress={() => setTab("reviewers")}
+            />
             <TabButton label="Stats" active={tab === "stats"} onPress={() => setTab("stats")} />
-            <View style={value.styles.toolbarEnd}>
-              <Button theme={theme} label="Review a PR" onPress={() => value.startReview(null)} />
-            </View>
           </View>
-          {tab === "pull-requests" && (
-            <>
-              <ActionNeeded groups={dashboard.actionNeeded} />
-              <PrSection title="In progress" rows={dashboard.inProgress} />
-              <PrSection title="Waiting on others" rows={dashboard.waitingOnOthers} startClosed />
-              <PrSection title="Reviewed in the last 24 hours" rows={dashboard.recentlyDone} startClosed />
-            </>
-          )}
-          {tab === "reviewers" && <Reviewers reviewers={dashboard.reviewers} manager={manager} />}
-          {tab === "stats" && (
-            <View style={value.styles.columns}>
-              <View style={value.styles.column}>
-                <RecentStats stats={dashboard.recentStats} />
-              </View>
-              <View style={value.styles.column}>
-                <ReviewQuality quality={dashboard.quality} />
-              </View>
-            </View>
-          )}
+          <View style={value.styles.tabBarEnd}>
+            {layout.compact ? (
+              <IconButton icon="Plus" label="Review a PR" onPress={() => value.startReview(null)} />
+            ) : (
+              <Button theme={theme} label="Review a PR" onPress={() => value.startReview(null)} />
+            )}
+          </View>
         </View>
-      </ScrollView>
+        <ScrollView key={tab} style={value.styles.scroll} contentContainerStyle={value.styles.content}>
+          <View style={value.styles.page}>
+            <AutomationStatus dashboard={dashboard} />
+            {dashboard.error && <Text style={value.styles.error}>GitHub sync failed: {dashboard.error}</Text>}
+            {tab === "pull-requests" && awaitsFirstSync(dashboard) && <FirstSync />}
+            {tab === "pull-requests" && !awaitsFirstSync(dashboard) && (
+              <>
+                <ActionNeeded groups={dashboard.actionNeeded} />
+                <PrSection title="In progress" rows={dashboard.inProgress} />
+                <PrSection title="Waiting on others" rows={dashboard.waitingOnOthers} startClosed />
+                <PrSection title="Reviewed in the last 24 hours" rows={dashboard.recentlyDone} startClosed />
+              </>
+            )}
+            {tab === "reviewers" && <Reviewers reviewers={dashboard.reviewers} manager={manager} />}
+            {tab === "stats" && (
+              <View style={value.styles.columns}>
+                <View style={value.styles.column}>
+                  <RecentStats stats={dashboard.recentStats} />
+                </View>
+                <View style={value.styles.column}>
+                  <ReviewQuality quality={dashboard.quality} />
+                </View>
+              </View>
+            )}
+          </View>
+        </ScrollView>
+      </View>
       {manager.editor}
       {reviewTarget && (
         <ReviewNowDialog
@@ -120,64 +124,66 @@ export function ReviewsScreen({ theme, layout, navigation }: PluginScreenProps) 
   );
 }
 
-function TabButton({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
-  const { styles } = useScreen();
+function TabButton({ label, active, alert = false, onPress }: { label: string; active: boolean; alert?: boolean; onPress: () => void }) {
+  const { theme, styles } = useScreen();
   return (
     <Pressable
       accessibilityRole="tab"
+      accessibilityLabel={alert ? `${label}, has a problem` : label}
       accessibilityState={{ selected: active }}
       onPress={onPress}
       style={({ pressed }) => [styles.tab, active && styles.tabActive, pressed && styles.rowPressed]}
     >
       <Text style={active ? styles.tabTextActive : styles.tabText}>{label}</Text>
+      {alert && <Icon name="TriangleAlert" size={14} color={theme.colors.statusDanger} />}
     </Pressable>
   );
 }
 
-// The tab hides the reviewer errors, so its label must show that there are some.
-function reviewersTabLabel(reviewers: ReviewerStatus[]) {
-  const failing = reviewers.filter((reviewer) => reviewer.error).length;
-  return failing > 0 ? `Reviewers (${count(failing, "problem")})` : "Reviewers";
+function pullRequestsTabLabel(dashboard: Dashboard) {
+  const actions = awaitsFirstSync(dashboard) ? 0 : countActions(dashboard.actionNeeded);
+  return actions > 0 ? `Pull requests (${actions})` : "Pull requests";
 }
 
-function AutomationStatus({
-  reviewers,
-  usageHold,
-  reviewAccounts,
-  syncedAt,
-  nextCheck,
-}: {
-  reviewers: ReviewerStatus[];
-  usageHold: string | null;
-  reviewAccounts: string[];
-  syncedAt: string | null;
-  nextCheck: Dashboard["nextCheck"];
-}) {
+function countActions({ agents, reviews, ownPullRequests }: Dashboard["actionNeeded"]) {
+  return groupFailures(agents).length + reviews.length + ownPullRequests.length;
+}
+
+function FirstSync() {
+  const { theme, styles } = useScreen();
+  return (
+    <View style={styles.firstSync}>
+      <ActivityIndicator size="small" color={theme.colors.foregroundMuted} />
+      <Text style={styles.rowHint}>Checking GitHub for the PRs that need you…</Text>
+    </View>
+  );
+}
+
+function AutomationStatus({ dashboard: { reviewers, usageHold, reviewAccounts, syncedAt, nextCheckAt } }: { dashboard: Dashboard }) {
   const { theme, styles } = useScreen();
   const checkNow = useDashboardMutation(useRpc(checkNowRpc));
-  const active = reviewers.filter((reviewer) => reviewer.enabled && reviewer.repos.length > 0);
-  const holding = active.length > 0 && usageHold;
-  const headline =
-    active.length === 0
-      ? "Automatic reviews are off. Add or resume a reviewer on the Reviewers tab. This page still shows what waits on you on GitHub."
-      : holding
-        ? `New automatic reviews wait: ${usageHold}. Running and manual reviews continue.`
-        : "Automatic reviews are on.";
+  const isActive = reviewers.some((reviewer) => reviewer.enabled && reviewer.repos.length > 0);
+  const status = !isActive
+    ? { icon: "CirclePause", color: theme.colors.foregroundMuted, text: "Automatic reviews are off. Add or resume a reviewer on the Reviewers tab." }
+    : usageHold
+      ? { icon: "Gauge", color: theme.colors.statusWarning, text: `New automatic reviews wait: ${usageHold}. Running and manual reviews continue.` }
+      : { icon: "CirclePlay", color: theme.colors.statusSuccess, text: "Automatic reviews are on." };
   return (
     <View style={styles.status}>
-      <Icon
-        name={active.length === 0 ? "CirclePause" : holding ? "Gauge" : "CirclePlay"}
-        size={16}
-        color={active.length === 0 ? theme.colors.foregroundMuted : holding ? theme.colors.statusWarning : theme.colors.statusSuccess}
-      />
-      <View style={styles.statusBody}>
-        <Text style={styles.statusText}>{headline}</Text>
-        {active.length > 0 && nextCheck && <NextCheck theme={theme} from={nextCheck.from} at={nextCheck.at} />}
-        {active.length > 0 && reviewAccounts.length > 0 && (
-          <Text style={styles.statusHint}>New reviews use {reviewAccounts.join(", ")} (ZeroSub).</Text>
-        )}
-        <Text style={styles.statusHint}>{syncedAt ? `GitHub synced ${age(syncedAt)} ago.` : "GitHub not synced yet."}</Text>
-      </View>
+      <Icon name={status.icon} size={16} color={status.color} />
+      <Text style={styles.statusText}>
+        {status.text}
+        <Text style={styles.statusHint}>
+          {isActive && nextCheckAt && (
+            <>
+              {" · "}
+              <NextCheck at={nextCheckAt} />
+            </>
+          )}
+          {isActive && reviewAccounts.length > 0 && ` · New reviews use ${reviewAccounts.join(", ")} (ZeroSub)`}
+          {syncedAt && ` · GitHub synced ${age(syncedAt)} ago`}
+        </Text>
+      </Text>
       <IconButton icon="RefreshCw" label="Check GitHub now" onPress={() => checkNow.mutate({})} />
     </View>
   );
@@ -187,7 +193,7 @@ function ActionNeeded({ groups }: { groups: Dashboard["actionNeeded"] }) {
   const { styles } = useScreen();
   const failures = groupFailures(groups.agents);
   const mostTokens = Math.max(0, ...groups.agents.map((row) => row.tokens ?? 0));
-  const count = failures.length + groups.reviews.length + groups.ownPullRequests.length;
+  const count = countActions(groups);
   if (count === 0) return <PrSection title="Action needed" rows={[]} empty="Nothing waits on you." />;
   return (
     <View style={styles.group}>
@@ -478,8 +484,8 @@ function PullRequestRow({ row, first, mostTokens }: { row: PrRow; first: boolean
           onPress={open}
           style={({ pressed }) => [styles.rowTitleLine, pressed && styles.rowPressed]}
         >
-          <View style={[styles.rowLead, !row.status && styles.rowLeadEmpty]}>
-            {row.status && <StatusIcons theme={theme} status={row.status} />}
+          <View style={[styles.rowLead, !row.status && !row.closed && styles.rowLeadEmpty]}>
+            {row.status ? <StatusIcons theme={theme} status={row.status} /> : row.closed && <ClosedIcon theme={theme} />}
           </View>
           <Text style={styles.rowTitle} numberOfLines={detailsOpen ? undefined : 1}>
             {row.title}
@@ -640,15 +646,32 @@ function age(iso: string) {
 function createStyles(theme: PluginTheme, compact: boolean, twoColumns: boolean) {
   const { colors } = theme;
   return {
-    screen: { flex: 1, backgroundColor: colors.surface0 },
-    content: { padding: compact ? 16 : 32, alignItems: "center" as const },
-    page: { width: "100%" as const, maxWidth: 1800, gap: 24 },
-    toolbar: { flexDirection: "row" as const, flexWrap: "wrap" as const, alignItems: "center" as const, gap: 4 },
-    toolbarEnd: { marginLeft: "auto" as const },
-    tab: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8 },
-    tabActive: { backgroundColor: colors.surface2 },
+    screen: { flex: 1, minHeight: 0, backgroundColor: colors.surface0 },
+    tabBar: {
+      flexDirection: "row" as const,
+      alignItems: "stretch" as const,
+      height: 44,
+      paddingHorizontal: compact ? 4 : 20,
+      borderBottomWidth: 1,
+      borderBottomColor: colors.border,
+    },
+    tabs: { flexDirection: "row" as const },
+    tabBarEnd: { marginLeft: "auto" as const, marginRight: 12, justifyContent: "center" as const },
+    tab: {
+      flexDirection: "row" as const,
+      alignItems: "center" as const,
+      gap: 6,
+      paddingHorizontal: 12,
+      borderBottomWidth: 2,
+      borderBottomColor: "transparent",
+    },
+    tabActive: { borderBottomColor: colors.accent },
     tabText: { color: colors.foregroundMuted, fontSize: 13 },
     tabTextActive: { color: colors.foreground, fontSize: 13 },
+    scroll: { flex: 1 },
+    content: { paddingHorizontal: compact ? 16 : 32, paddingVertical: compact ? 12 : 16, alignItems: "center" as const },
+    page: { width: "100%" as const, maxWidth: 1800, gap: 16 },
+    firstSync: { alignItems: "center" as const, gap: 12, paddingVertical: 48 },
     columns: { flexDirection: twoColumns ? ("row" as const) : ("column" as const), gap: 24 },
     column: { flex: twoColumns ? 1 : undefined, minWidth: 0, gap: 24 },
     actions: { flexDirection: "row" as const, alignItems: "center" as const, alignSelf: compact ? ("flex-end" as const) : ("center" as const), gap: 4 },
@@ -702,18 +725,8 @@ function createStyles(theme: PluginTheme, compact: boolean, twoColumns: boolean)
     tokenText: { color: colors.foregroundMuted, fontSize: 12, fontVariant: ["tabular-nums" as const] },
     tokenTrack: { width: "100%" as const, height: 4, borderRadius: 2, backgroundColor: colors.border, overflow: "hidden" as const },
     tokenFill: { height: "100%" as const, borderRadius: 2, backgroundColor: colors.accent },
-    status: {
-      flexDirection: "row" as const,
-      alignItems: "flex-start" as const,
-      gap: 8,
-      padding: 12,
-      borderRadius: 8,
-      borderWidth: 1,
-      borderColor: colors.border,
-      backgroundColor: colors.surface1,
-    },
-    statusBody: { flex: 1, gap: 4 },
-    statusText: { color: colors.foreground, fontSize: 13 },
+    status: { flexDirection: "row" as const, alignItems: "center" as const, gap: 8 },
+    statusText: { flex: 1, color: colors.foreground, fontSize: 13 },
     statusHint: { color: colors.foregroundMuted, fontSize: 12 },
     stats: { gap: 6, padding: 12, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.surface1 },
     chartBlock: { gap: 4, marginTop: 4 },
