@@ -7,6 +7,7 @@ import type { SandboxStatus } from "../shared/sandbox";
 import type { Reviewer, ReviewSettings } from "../shared/settings";
 import type { Daemon } from "./daemon";
 import type { GitHub } from "./github";
+import { repairKeptCommit } from "./kept-commit";
 import { MissingResult } from "./missing-result";
 import type { QualityHistory } from "./quality-history";
 import { prKey, type PullRequest } from "./pull-request";
@@ -210,8 +211,8 @@ export class ReviewRunner {
         return await this.follow(record.id, agentId);
       }
       const sandbox = sandboxOptions(reviewer, await this.sandboxStatus);
-      const create = async () => paseo.agents.create({
-        idempotencyKey: record.id,
+      const create = async (idempotencyKey: string) => paseo.agents.create({
+        idempotencyKey,
         cwd: checkout,
         worktree: { mode: "checkout-pr", prNumber: record.number },
         config: {
@@ -228,7 +229,10 @@ export class ReviewRunner {
         ...(record.account ? { metadata: { [ZEROSUB_ACCOUNT_KEY]: record.account } } : {}),
       });
       const previous = this.checkoutQueues.get(checkout) ?? Promise.resolve();
-      const created = previous.catch(() => undefined).then(create);
+      const created = previous.catch(() => undefined).then(() => create(record.id)).catch(async (error) => {
+        if (!(await repairKeptCommit(checkout, message(error)))) throw error;
+        return create(`${record.id}:repaired`);
+      });
       this.checkoutQueues.set(checkout, created);
       agentId = (await created).id;
       this.store.update(record.id, { status: "running", agentId, round: 1 });

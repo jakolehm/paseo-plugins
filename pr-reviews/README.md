@@ -19,6 +19,7 @@ Each reviewer has its own repos, focus, provider, approval policy, and PR select
 - A finished review that needs nothing from you is archived after a delay (1 hour by default). A re-review restores the workspace and continues the same agent.
 - The plugin loads reviews, comments, and threads again only for PRs that changed. When GitHub reports a rate limit, the plugin waits longer before the next check.
 - New automatic reviews wait while the provider usage (session or weekly) is above the limit, or runs ahead of the week. Running and manual reviews continue.
+- When a review cannot start because a `refs/paseo/kept-commits/` ref file is empty, the plugin writes the ref again and starts the review one more time. It repairs no other Git errors.
 
 ## Requirements
 
