@@ -35,6 +35,7 @@ const reviewerStatusSchema = z.object({
   name: z.string(),
   color: z.string(),
   enabled: z.boolean(),
+  focus: z.string(),
   repos: z.array(z.object({ repo: z.string(), currentName: z.string(), checkout: z.string().nullable() })),
   lastPollAt: z.string().nullable(),
   lastResult: z.string().nullable(),

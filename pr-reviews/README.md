@@ -57,8 +57,9 @@ Create a normal workspace, for example "Merge Sparrow", pin it, and select it as
 
 | Tool | Action |
 | --- | --- |
-| `pr_overview` | List the PRs that need you, reviews in progress, and reviewer problems |
+| `pr_overview` | List the PRs that need you, reviews in progress, and all reviewers with their repos |
 | `pr_review_details` | Show the state, the review results, and the full notes of one PR |
+| `pr_review_history` | List the PRs that each reviewer finished in the last 48 hours or less |
 | `pr_review_start` | Start a review, or retry a failed one |
 | `pr_review_dismiss` | Remove a review result from the list |
 

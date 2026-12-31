@@ -137,6 +137,7 @@ export class Watcher {
         name: reviewer.name,
         color: colors.get(reviewer.id)!,
         enabled: reviewer.enabled,
+        focus: reviewer.focus,
         repos: reviewer.repos.map((repo) => ({
           repo,
           currentName: this.currentNames.get(repo.toLowerCase()) ?? repo.toLowerCase(),

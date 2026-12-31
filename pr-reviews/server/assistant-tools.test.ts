@@ -120,3 +120,23 @@ test("the dismiss tool accepts only a result that can be dismissed", async () =>
   await assert.rejects(async () => call("pr_review_dismiss", { pr: "acme/app#2" }, actions), /no review result to dismiss/);
   assert.deepEqual(dismissed, ["record-1"]);
 });
+
+test("the overview lists each reviewer with its repos", async () => {
+  const reviewers = [{ name: "Bob", enabled: false, focus: "Security", repos: [{ currentName: "acme/app" }], lastPollAt: null, error: null }];
+  const result = await callJson("pr_overview", {}, { dashboard: () => dashboard({ reviewers } as unknown as Partial<Dashboard>) });
+  assert.deepEqual(result.reviewers, [{ name: "Bob", active: false, focus: "Security", repos: ["acme/app"], lastCheckAt: null, error: null }]);
+});
+
+test("the history filters by reviewer name and refuses an unknown name", async () => {
+  const reviewers = [{ id: "bob", name: "Bob" }, { id: "eve", name: "Eve" }];
+  const finishedAt = new Date().toISOString();
+  const actions = {
+    dashboard: () => dashboard({ reviewers } as unknown as Partial<Dashboard>),
+    records: () => reviewers.map(({ id }) => ({ key: `acme/app#${id}`, reviewerId: id, status: "done", finishedAt, outcome: null }) as ReviewRecord),
+  };
+  const all = await callJson("pr_review_history", {}, actions);
+  assert.equal(all.pullRequests.length, 2);
+  const one = await callJson("pr_review_history", { reviewer: "bob" }, actions);
+  assert.deepEqual(one.pullRequests.map((pr: { pr: string }) => pr.pr), ["acme/app#bob"]);
+  await assert.rejects(async () => call("pr_review_history", { reviewer: "Zed" }, actions), /The reviewers are: Bob, Eve/);
+});
