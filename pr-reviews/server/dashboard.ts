@@ -1,5 +1,6 @@
 import type { Dashboard, PrRow } from "../shared/dashboard";
 import { type Attention, authorActions } from "./attention";
+import { errorSummary } from "./error-summary";
 import { prStatus } from "./pr-status";
 import type { QualityHistory } from "./quality-history";
 import { reviewQuality } from "./review-quality";
@@ -25,7 +26,7 @@ export function buildDashboard(store: ReviewStore, watcher: Watcher, attention: 
     ...visible.filter((record) => record.status === "permission").map((record) => recordRow(record, "The review agent waits for your permission")),
     ...visible
       .filter((record) => record.status === "failed" && record.agentId)
-      .map((record) => recordRow(record, `Review failed: ${firstPart(record.error)}. Dismiss to retry.`, true)),
+      .map((record) => recordRow(record, `Review failed: ${errorSummary(record.error)}. Dismiss to retry.`, true)),
   ];
   const reviews = [
     ...visible
@@ -49,7 +50,7 @@ export function buildDashboard(store: ReviewStore, watcher: Watcher, attention: 
       return [recordRow(record, `${record.status === "queued" ? "Queued" : "Reviewing"}: ${record.reason}`)];
     }
     if (record.status === "failed" && !record.agentId) {
-      return [recordRow(record, `Waits for retry: ${firstPart(record.error)}`)];
+      return [recordRow(record, `Waits for retry: ${errorSummary(record.error)}`)];
     }
     if (record.status === "done" && !record.outcome?.needsHuman && !held.has(record.key) && hasNewCommits(record, watcher)) {
       return [recordRow(record, `New commits since the review of ${record.head.slice(0, 7)}.`)];
@@ -167,11 +168,6 @@ function githubRow(pr: PullRequest, kind: string, reason: string, at: string, wa
     status: null,
     tokens: null,
   };
-}
-
-// Paseo puts the full gh command with its query in some errors. The first part is enough.
-function firstPart(error: string | null) {
-  return (error ?? "unknown error").split(/:\s*gh |\n/)[0];
 }
 
 // An approved PR with no new commits waits on nobody.
